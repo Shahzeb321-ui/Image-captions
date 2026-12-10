@@ -1,0 +1,6 @@
+streamlit>=1.40
+tensorflow>=2.20
+numpy<2.2
+Pillow>=10.0
+fastapi>=0.115
+uvicorn>=0.30

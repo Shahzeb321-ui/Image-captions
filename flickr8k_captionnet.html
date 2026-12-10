@@ -1,0 +1,1838 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Flickr8k CaptionNet — Vision-Language Inference Studio</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter & JetBrains Mono -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                        mono: ['JetBrains Mono', 'monospace'],
+                    },
+                    colors: {
+                        lab: {
+                            bg: '#06080f',
+                            card: '#0d111c',
+                            surface: '#131929',
+                            border: '#1e293b',
+                            cyan: '#06b6d4',
+                            indigo: '#6366f1',
+                        }
+                    },
+                    animation: {
+                        'pulse-fast': 'pulse 1.5s cubic-bezier(0.4, 0, 0.6, 1) infinite',
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        /* Custom Scrollbar */
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: transparent;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: rgba(100, 116, 139, 0.35);
+            border-radius: 9999px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: rgba(100, 116, 139, 0.55);
+        }
+
+        /* Simulated ImageNet 224x224 Normalized Tensor Filter */
+        .tensor-normalized-view {
+            filter: contrast(1.38) saturate(1.55) hue-rotate(-14deg) brightness(0.95);
+            image-rendering: pixelated;
+        }
+
+        /* Subtle Lab Grid Background */
+        .dark .lab-grid {
+            background-size: 36px 36px;
+            background-image: 
+                linear-gradient(to right, rgba(99, 102, 241, 0.04) 1px, transparent 1px),
+                linear-gradient(to bottom, rgba(6, 182, 212, 0.04) 1px, transparent 1px);
+        }
+        .light .lab-grid {
+            background-size: 36px 36px;
+            background-image: 
+                linear-gradient(to right, rgba(99, 102, 241, 0.05) 1px, transparent 1px),
+                linear-gradient(to bottom, rgba(6, 182, 212, 0.05) 1px, transparent 1px);
+        }
+
+        /* Custom Range Slider */
+        input[type=range] {
+            -webkit-appearance: none;
+            background: transparent;
+        }
+        input[type=range]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            height: 16px;
+            width: 16px;
+            border-radius: 50%;
+            background: #06b6d4;
+            cursor: pointer;
+            margin-top: -5px;
+            box-shadow: 0 0 10px rgba(6, 182, 212, 0.5);
+            transition: transform 0.15s ease;
+        }
+        input[type=range]::-webkit-slider-thumb:hover {
+            transform: scale(1.18);
+        }
+        input[type=range]::-webkit-slider-runnable-track {
+            width: 100%;
+            height: 6px;
+            cursor: pointer;
+            border-radius: 9999px;
+        }
+
+        .glass-header {
+            backdrop-filter: blur(14px);
+            -webkit-backdrop-filter: blur(14px);
+        }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-900 dark:bg-lab-bg dark:text-slate-100 min-h-screen flex flex-col lab-grid transition-colors duration-300 selection:bg-cyan-500/30 selection:text-cyan-200">
+
+    <!-- Toast Notification Container -->
+    <div id="toast-container" class="fixed bottom-5 right-5 z-[70] flex flex-col gap-2 pointer-events-none"></div>
+
+    <!-- ===================================================================== -->
+    <!-- TOP HEADER BAR                                                        -->
+    <!-- ===================================================================== -->
+    <header class="sticky top-0 z-40 w-full border-b border-slate-200/80 dark:border-slate-800/90 bg-white/85 dark:bg-lab-bg/85 glass-header transition-colors">
+        <div class="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-3">
+            
+            <!-- Left: App Title & Architecture Badge -->
+            <div class="flex items-center gap-3 min-w-0">
+                <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-indigo-600 to-cyan-500 flex items-center justify-center text-white shadow-lg shadow-cyan-500/20 shrink-0">
+                    <i data-lucide="scan-search" class="w-5 h-5"></i>
+                </div>
+                <div class="min-w-0">
+                    <div class="flex items-center gap-2.5 flex-wrap">
+                        <h1 class="font-bold text-sm sm:text-base tracking-tight text-slate-900 dark:text-white truncate">
+                            Flickr8k CaptionNet
+                        </h1>
+                        <span class="hidden md:inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-mono font-medium bg-indigo-50 text-indigo-700 dark:bg-indigo-500/15 dark:text-cyan-300 border border-indigo-200 dark:border-indigo-500/30">
+                            <span class="w-1.5 h-1.5 rounded-full bg-cyan-400 animate-pulse"></span>
+                            Encoder-Decoder • Flickr8k (8,091 Images)
+                        </span>
+                    </div>
+                    <p class="text-[11px] font-mono text-slate-500 dark:text-slate-400 hidden sm:block truncate">
+                        Vision-Language Inference Studio • Bahdanau Spatial Attention + LSTM
+                    </p>
+                </div>
+            </div>
+
+            <!-- Right: Architecture Inspector Trigger & Theme Toggle -->
+            <div class="flex items-center gap-2 sm:gap-3 shrink-0">
+                <button onclick="openArchitectureModal()" class="inline-flex items-center gap-2 px-3 sm:px-3.5 py-2 rounded-xl text-xs font-semibold bg-indigo-600 hover:bg-indigo-500 text-white shadow-md shadow-indigo-600/20 transition-all">
+                    <i data-lucide="network" class="w-3.5 h-3.5"></i>
+                    <span class="hidden sm:inline">Model Architecture & Dataset Info</span>
+                    <span class="sm:hidden">Model Info</span>
+                </button>
+
+                <button onclick="toggleTheme()" aria-label="Toggle Color Theme" class="p-2.5 rounded-xl text-slate-600 dark:text-slate-300 bg-slate-100 hover:bg-slate-200 dark:bg-lab-surface dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-800 transition-colors">
+                    <i data-lucide="moon" class="w-4 h-4 block dark:hidden"></i>
+                    <i data-lucide="sun" class="w-4 h-4 hidden dark:block text-amber-400"></i>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- ===================================================================== -->
+    <!-- MAIN TWO-COLUMN INFERENCE WORKSPACE                                   -->
+    <!-- ===================================================================== -->
+    <main class="flex-1 max-w-[1440px] w-full mx-auto px-4 sm:px-6 lg:px-8 py-6">
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+
+            <!-- ============================================================= -->
+            <!-- LEFT PANEL (5 Cols): Image Input, Attention Grid & Samples    -->
+            <!-- ============================================================= -->
+            <section class="lg:col-span-5 flex flex-col gap-5">
+                
+                <!-- Visual Input & Attention Canvas Card -->
+                <div class="bg-white dark:bg-lab-card rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
+                    <!-- Top Card Controls: Tensor Mode & Spatial Attention Toggle -->
+                    <div class="px-4 py-3 border-b border-slate-100 dark:border-slate-800/90 flex flex-wrap items-center justify-between gap-2 bg-slate-50/70 dark:bg-lab-surface/60">
+                        <!-- Raw vs 224x224 Tensor Toggle -->
+                        <div class="inline-flex items-center rounded-lg p-0.5 bg-slate-200/80 dark:bg-slate-900 border border-slate-300/60 dark:border-slate-800 text-[11px] font-mono">
+                            <button id="btn-view-raw" onclick="setTensorViewMode('raw')" class="px-2.5 py-1 rounded-md font-semibold bg-white dark:bg-indigo-600 text-slate-900 dark:text-white shadow-2xs transition-all">
+                                Raw RGB
+                            </button>
+                            <button id="btn-view-tensor" onclick="setTensorViewMode('tensor')" class="px-2.5 py-1 rounded-md font-semibold text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition-all">
+                                224×224 Tensor
+                            </button>
+                        </div>
+
+                        <!-- Spatial Attention Overlay Toggle -->
+                        <label class="inline-flex items-center gap-2 cursor-pointer select-none">
+                            <span class="text-[11px] font-mono font-semibold text-slate-600 dark:text-cyan-300 flex items-center gap-1">
+                                <i data-lucide="grid" class="w-3.5 h-3.5 text-cyan-500"></i>
+                                7×7 Attention Map
+                            </span>
+                            <div class="relative inline-flex items-center">
+                                <input type="checkbox" id="toggle-attention-grid" checked onchange="toggleAttentionOverlay()" class="sr-only peer">
+                                <div class="w-8 h-4.5 bg-slate-300 rounded-full peer dark:bg-slate-700 peer-checked:after:translate-x-3.5 peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-3.5 after:w-3.5 after:transition-all peer-checked:bg-cyan-500"></div>
+                            </div>
+                        </label>
+                    </div>
+
+                    <!-- Image Viewport / Dropzone -->
+                    <div class="p-4">
+                        <input type="file" id="image-upload-input" accept="image/png, image/jpeg, image/webp" class="hidden" onchange="handleImageUpload(event)">
+
+                        <div id="image-stage"
+                             ondragover="handleDragOver(event)"
+                             ondragleave="handleDragLeave(event)"
+                             ondrop="handleDrop(event)"
+                             class="relative rounded-xl overflow-hidden bg-slate-100 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 aspect-[4/3] flex items-center justify-center group">
+                            
+                            <!-- Displayed Image -->
+                            <img id="active-image" src="" alt="Flickr8k Input Scene" class="w-full h-full object-cover transition-all duration-300">
+
+                            <!-- Interactive 7x7 Convolutional Spatial Attention Grid Overlay -->
+                            <div id="attention-grid-overlay" class="absolute inset-0 grid grid-cols-7 grid-rows-7 pointer-events-none transition-opacity duration-200">
+                                <!-- 49 spatial cells populated by JS -->
+                            </div>
+
+                            <!-- Active Token Attention HUD Pill -->
+                            <div id="attention-hud" class="absolute top-3 left-3 px-2.5 py-1 rounded-lg bg-slate-950/80 backdrop-blur-md border border-cyan-500/40 text-[11px] font-mono text-cyan-300 flex items-center gap-2 shadow-lg">
+                                <span class="w-2 h-2 rounded-full bg-cyan-400 animate-ping"></span>
+                                <span id="attention-hud-text">Hover generated tokens to inspect α<sub>t,i</sub> weights</span>
+                            </div>
+
+                            <!-- Tensor Normalization Info Overlay (Shown when 224x224 Tensor is active) -->
+                            <div id="tensor-hud" class="hidden absolute bottom-3 left-3 right-3 px-3 py-1.5 rounded-lg bg-slate-950/85 backdrop-blur-md border border-indigo-500/40 text-[10px] font-mono text-indigo-200 flex items-center justify-between">
+                                <span>Resize(224,224) → ToTensor()</span>
+                                <span>Norm(μ=[0.485,0.456,0.406], σ=[0.229,0.224,0.225])</span>
+                            </div>
+
+                            <!-- Upload Button Floating Trigger -->
+                            <button onclick="document.getElementById('image-upload-input').click()" class="absolute top-3 right-3 px-2.5 py-1.5 rounded-lg bg-slate-950/80 hover:bg-indigo-600 text-white backdrop-blur-md border border-white/15 text-[11px] font-mono flex items-center gap-1.5 shadow-lg transition-all">
+                                <i data-lucide="upload" class="w-3.5 h-3.5"></i>
+                                <span>Upload</span>
+                            </button>
+                        </div>
+
+                        <!-- Image Tensor & Resolution Metadata Strip -->
+                        <div class="mt-3 px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-lab-surface/80 border border-slate-200/80 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono text-slate-600 dark:text-slate-400">
+                            <div class="flex items-center gap-2 truncate max-w-[55%]">
+                                <i data-lucide="file-code-2" class="w-3.5 h-3.5 text-cyan-500 shrink-0"></i>
+                                <span id="meta-img-id" class="font-semibold text-slate-800 dark:text-slate-200 truncate">1000268201_693b08cb0e.jpg</span>
+                            </div>
+                            <div class="flex items-center gap-2.5 shrink-0">
+                                <span id="meta-resolution" class="px-2 py-0.5 rounded bg-slate-200/70 dark:bg-slate-900 text-slate-700 dark:text-cyan-300">1200×900</span>
+                                <span id="meta-aspect" class="px-2 py-0.5 rounded bg-slate-200/70 dark:bg-slate-900 text-slate-700 dark:text-indigo-300">4:3</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Flickr8k Validation Set Quick-Select Strip (5 Classic Scenes) -->
+                    <div class="px-4 pb-4 pt-1">
+                        <div class="flex items-center justify-between mb-2">
+                            <span class="text-[11px] font-mono font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
+                                <i data-lucide="database" class="w-3.5 h-3.5 text-indigo-500"></i>
+                                Flickr8k Validation Samples
+                            </span>
+                            <span class="text-[10px] font-mono text-slate-400">5 refs / image</span>
+                        </div>
+                        <div id="flickr8k-samples-strip" class="grid grid-cols-5 gap-2">
+                            <!-- 5 Sample Cards rendered by JS -->
+                        </div>
+                    </div>
+                </div>
+
+                <!-- CNN Feature Map & Encoder Telemetry Card -->
+                <div class="bg-white dark:bg-lab-card rounded-2xl border border-slate-200 dark:border-slate-800 p-4 shadow-sm space-y-3">
+                    <div class="flex items-center justify-between">
+                        <span class="text-xs font-mono font-semibold text-slate-800 dark:text-slate-200 flex items-center gap-2">
+                            <i data-lucide="cpu" class="w-4 h-4 text-indigo-500"></i>
+                            CNN Feature Extractor State
+                        </span>
+                        <span id="encoder-badge-pill" class="text-[10px] font-mono px-2 py-0.5 rounded-md bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/25">
+                            ResNet-50 (2048-d)
+                        </span>
+                    </div>
+                    <div class="grid grid-cols-3 gap-2 text-center font-mono text-[11px]">
+                        <div class="p-2 rounded-xl bg-slate-50 dark:bg-lab-surface border border-slate-200/70 dark:border-slate-800">
+                            <div class="text-slate-400 text-[10px]">Spatial Grid</div>
+                            <div class="font-bold text-slate-800 dark:text-cyan-300 mt-0.5">7 × 7 (49)</div>
+                        </div>
+                        <div class="p-2 rounded-xl bg-slate-50 dark:bg-lab-surface border border-slate-200/70 dark:border-slate-800">
+                            <div class="text-slate-400 text-[10px]">Embed Dim</div>
+                            <div class="font-bold text-slate-800 dark:text-indigo-300 mt-0.5">512-d</div>
+                        </div>
+                        <div class="p-2 rounded-xl bg-slate-50 dark:bg-lab-surface border border-slate-200/70 dark:border-slate-800">
+                            <div class="text-slate-400 text-[10px]">Flickr8k Vocab</div>
+                            <div class="font-bold text-slate-800 dark:text-emerald-400 mt-0.5">8,494 tokens</div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- ============================================================= -->
+            <!-- RIGHT PANEL (7 Cols): Decoder Controls, Output & BLEU Eval    -->
+            <!-- ============================================================= -->
+            <section class="lg:col-span-7 flex flex-col gap-5">
+                
+                <!-- 1. DECODING STRATEGY & HYPERPARAMETER CONTROLS -->
+                <div class="bg-white dark:bg-lab-card rounded-2xl border border-slate-200 dark:border-slate-800 p-5 shadow-sm">
+                    <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+                        <div class="flex items-center gap-2">
+                            <i data-lucide="sliders-horizontal" class="w-4 h-4 text-cyan-500"></i>
+                            <h2 class="font-bold text-sm sm:text-base text-slate-900 dark:text-white">Autoregressive Decoder Controls</h2>
+                        </div>
+                        <div class="flex items-center gap-1.5 text-[11px] font-mono px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-lab-surface text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-800">
+                            <span>Vocab: ~8.5k</span>
+                            <span class="text-slate-400">|</span>
+                            <span class="text-indigo-600 dark:text-cyan-400">&lt;start&gt; ... &lt;end&gt;</span>
+                        </div>
+                    </div>
+
+                    <!-- Search Strategy Selector Pills -->
+                    <div class="mb-4">
+                        <label class="block text-[11px] font-mono uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-2">
+                            Decoding Search Strategy
+                        </label>
+                        <div id="search-strategy-pills" class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                            <!-- Rendered by JS -->
+                        </div>
+                    </div>
+
+                    <!-- Max Sequence Length & Length Penalty / Temperature Sliders -->
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-3 border-t border-slate-100 dark:border-slate-800/80">
+                        <!-- Max Sequence Length Slider -->
+                        <div class="p-3 rounded-xl bg-slate-50 dark:bg-lab-surface/70 border border-slate-200/70 dark:border-slate-800">
+                            <div class="flex items-center justify-between text-xs font-mono mb-1.5">
+                                <span class="text-slate-600 dark:text-slate-300">Max Seq Length</span>
+                                <span id="max-len-display" class="font-bold text-indigo-600 dark:text-cyan-400">20 tokens</span>
+                            </div>
+                            <input type="range" id="slider-max-len" min="10" max="30" step="1" value="20" oninput="updateDecoderSliders()" class="w-full bg-slate-200 dark:bg-slate-800 rounded-lg">
+                            <div class="flex justify-between text-[10px] font-mono text-slate-400 mt-1">
+                                <span>10</span>
+                                <span>20 (Flickr8k avg)</span>
+                                <span>30</span>
+                            </div>
+                        </div>
+
+                        <!-- Length Penalty / Temperature Slider -->
+                        <div class="p-3 rounded-xl bg-slate-50 dark:bg-lab-surface/70 border border-slate-200/70 dark:border-slate-800">
+                            <div class="flex items-center justify-between text-xs font-mono mb-1.5">
+                                <span id="penalty-slider-title" class="text-slate-600 dark:text-slate-300">Beam Length Penalty (α)</span>
+                                <span id="penalty-val-display" class="font-bold text-indigo-600 dark:text-indigo-400">0.70</span>
+                            </div>
+                            <input type="range" id="slider-penalty" min="0.1" max="1.5" step="0.05" value="0.70" oninput="updateDecoderSliders()" class="w-full bg-slate-200 dark:bg-slate-800 rounded-lg">
+                            <div class="flex justify-between text-[10px] font-mono text-slate-400 mt-1">
+                                <span>0.1 (Concise)</span>
+                                <span>0.7</span>
+                                <span>1.5 (Descriptive)</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Primary Generate CTA & Step-by-Step Pipeline Indicator -->
+                    <div class="mt-4 space-y-3">
+                        <button id="btn-generate-caption" onclick="runInferencePipeline()" class="w-full py-3.5 px-6 rounded-xl font-semibold text-sm text-white bg-gradient-to-r from-indigo-600 via-blue-600 to-cyan-500 hover:brightness-110 active:scale-[0.99] shadow-lg shadow-indigo-600/25 disabled:opacity-60 disabled:cursor-not-allowed transition-all flex items-center justify-center gap-2.5">
+                            <i data-lucide="sparkles" class="w-4 h-4"></i>
+                            <span id="btn-generate-label">Generate Caption</span>
+                        </button>
+
+                        <!-- 3-Step Pipeline Execution Tracker -->
+                        <div id="pipeline-steps-bar" class="grid grid-cols-3 gap-2 pt-1 font-mono text-[10px] sm:text-[11px]">
+                            <div id="pipe-step-1" class="px-2.5 py-2 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-lab-surface/50 text-slate-500 dark:text-slate-400 flex items-center gap-1.5 transition-all">
+                                <span class="w-2 h-2 rounded-full bg-slate-400 shrink-0" id="pipe-dot-1"></span>
+                                <span class="truncate">1. CNN Extract [2048-d]</span>
+                            </div>
+                            <div id="pipe-step-2" class="px-2.5 py-2 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-lab-surface/50 text-slate-500 dark:text-slate-400 flex items-center gap-1.5 transition-all">
+                                <span class="w-2 h-2 rounded-full bg-slate-400 shrink-0" id="pipe-dot-2"></span>
+                                <span class="truncate">2. Sequence Decoding</span>
+                            </div>
+                            <div id="pipe-step-3" class="px-2.5 py-2 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-lab-surface/50 text-slate-500 dark:text-slate-400 flex items-center gap-1.5 transition-all">
+                                <span class="w-2 h-2 rounded-full bg-slate-400 shrink-0" id="pipe-dot-3"></span>
+                                <span class="truncate">3. Attention Alignment</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 2. GENERATED OUTPUT CARD (TOKEN PILLS + BEAM HYPOTHESES) -->
+                <div class="bg-white dark:bg-lab-card rounded-2xl border border-slate-200 dark:border-slate-800 p-5 shadow-sm space-y-4">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <div class="flex items-center gap-2">
+                            <i data-lucide="message-square-code" class="w-4 h-4 text-cyan-500"></i>
+                            <h2 class="font-bold text-sm sm:text-base text-slate-900 dark:text-white">Predicted Sequence Output</h2>
+                            <span id="inference-latency-badge" class="text-[11px] font-mono px-2 py-0.5 rounded-md bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
+                                41.8 ms
+                            </span>
+                        </div>
+
+                        <!-- Copy Caption & Export JSON Actions -->
+                        <div class="flex items-center gap-2">
+                            <button onclick="copyPredictedCaption(this)" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 hover:bg-indigo-600 text-slate-700 hover:text-white dark:bg-lab-surface dark:hover:bg-indigo-600 dark:text-slate-200 border border-slate-200 dark:border-slate-700 transition-all">
+                                <i data-lucide="copy" class="w-3.5 h-3.5"></i>
+                                <span>Copy Caption</span>
+                            </button>
+                            <button onclick="exportInferenceJSON()" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-mono font-semibold bg-slate-100 hover:bg-cyan-600 text-slate-700 hover:text-white dark:bg-lab-surface dark:hover:bg-cyan-600 dark:text-cyan-300 border border-slate-200 dark:border-slate-700 transition-all">
+                                <i data-lucide="download" class="w-3.5 h-3.5"></i>
+                                <span>Export JSON</span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Primary Predicted Caption Headline -->
+                    <div class="p-4 rounded-xl bg-gradient-to-r from-indigo-500/5 via-cyan-500/5 to-transparent border border-indigo-200/70 dark:border-indigo-500/25">
+                        <div class="flex items-center justify-between text-[10px] font-mono uppercase tracking-wider text-slate-400 mb-1.5">
+                            <span>Top-1 Hypothesis</span>
+                            <span id="top-hypothesis-score" class="text-cyan-600 dark:text-cyan-400">Log-Prob: -4.18</span>
+                        </div>
+                        <p id="primary-caption-text" class="text-base sm:text-lg font-semibold text-slate-900 dark:text-white leading-snug">
+                            "a brown dog is running across the sandy beach near the ocean waves"
+                        </p>
+                    </div>
+
+                    <!-- Interactive Token-by-Token Pills (Hover highlights 7x7 Attention Grid!) -->
+                    <div>
+                        <div class="flex items-center justify-between text-[11px] font-mono text-slate-500 dark:text-slate-400 mb-2">
+                            <span>Token-Level Attention & Confidence (Hover any token):</span>
+                            <span id="hovered-token-stats" class="text-cyan-600 dark:text-cyan-300">p(w_t | y_&lt;t, I)</span>
+                        </div>
+                        <div id="token-pills-container" class="flex flex-wrap gap-1.5 p-3 rounded-xl bg-slate-50 dark:bg-slate-950/70 border border-slate-200/80 dark:border-slate-800">
+                            <!-- Token pills rendered by JS -->
+                        </div>
+                    </div>
+
+                    <!-- Beam Search Hypotheses List (Shown when Beam k > 1) -->
+                    <div id="beam-candidates-wrapper" class="space-y-2 pt-2 border-t border-slate-100 dark:border-slate-800/80">
+                        <div class="flex items-center justify-between">
+                            <span id="beam-list-header" class="text-xs font-mono font-semibold text-slate-700 dark:text-slate-300">
+                                Top-5 Beam Search Candidates (Click to inspect hypothesis)
+                            </span>
+                            <span class="text-[10px] font-mono text-slate-400">Length-normalized log-likelihood</span>
+                        </div>
+                        <div id="beam-candidates-list" class="space-y-1.5">
+                            <!-- Beam rows rendered by JS -->
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 3. FLICKR8K GROUND-TRUTH & REAL-TIME BLEU EVALUATION PANEL -->
+                <div class="bg-white dark:bg-lab-card rounded-2xl border border-slate-200 dark:border-slate-800 p-5 shadow-sm space-y-4">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                            <div class="flex items-center gap-2">
+                                <i data-lucide="award" class="w-4 h-4 text-amber-500"></i>
+                                <h2 class="font-bold text-sm sm:text-base text-slate-900 dark:text-white">Flickr8k Ground-Truth & N-Gram BLEU Evaluation</h2>
+                            </div>
+                            <p class="text-[11px] font-mono text-slate-500 dark:text-slate-400 mt-0.5">
+                                Evaluated against 5 human annotator references (Edit any Ref #1–#5 to recompute live)
+                            </p>
+                        </div>
+                        <span id="eval-mode-tag" class="px-2.5 py-1 rounded-lg text-[10px] font-mono font-semibold bg-indigo-50 text-indigo-700 dark:bg-indigo-500/15 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-500/30">
+                            Flickr8k Val Split
+                        </span>
+                    </div>
+
+                    <!-- BLEU-1, BLEU-2, BLEU-3, BLEU-4 Score Cards -->
+                    <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 font-mono">
+                        <div class="p-3 rounded-xl bg-slate-50 dark:bg-lab-surface border border-slate-200/80 dark:border-slate-800">
+                            <div class="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400">
+                                <span>BLEU-1</span>
+                                <span class="text-[10px] text-cyan-500">1-gram</span>
+                            </div>
+                            <div id="score-bleu-1" class="text-xl font-extrabold text-slate-900 dark:text-cyan-300 mt-1">0.786</div>
+                            <div class="w-full h-1.5 bg-slate-200 dark:bg-slate-800 rounded-full mt-2 overflow-hidden">
+                                <div id="bar-bleu-1" class="h-full bg-cyan-500 rounded-full transition-all duration-500" style="width: 78.6%"></div>
+                            </div>
+                        </div>
+
+                        <div class="p-3 rounded-xl bg-slate-50 dark:bg-lab-surface border border-slate-200/80 dark:border-slate-800">
+                            <div class="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400">
+                                <span>BLEU-2</span>
+                                <span class="text-[10px] text-indigo-400">2-gram</span>
+                            </div>
+                            <div id="score-bleu-2" class="text-xl font-extrabold text-slate-900 dark:text-indigo-300 mt-1">0.624</div>
+                            <div class="w-full h-1.5 bg-slate-200 dark:bg-slate-800 rounded-full mt-2 overflow-hidden">
+                                <div id="bar-bleu-2" class="h-full bg-indigo-500 rounded-full transition-all duration-500" style="width: 62.4%"></div>
+                            </div>
+                        </div>
+
+                        <div class="p-3 rounded-xl bg-slate-50 dark:bg-lab-surface border border-slate-200/80 dark:border-slate-800">
+                            <div class="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400">
+                                <span>BLEU-3</span>
+                                <span class="text-[10px] text-violet-400">3-gram</span>
+                            </div>
+                            <div id="score-bleu-3" class="text-xl font-extrabold text-slate-900 dark:text-violet-300 mt-1">0.481</div>
+                            <div class="w-full h-1.5 bg-slate-200 dark:bg-slate-800 rounded-full mt-2 overflow-hidden">
+                                <div id="bar-bleu-3" class="h-full bg-violet-500 rounded-full transition-all duration-500" style="width: 48.1%"></div>
+                            </div>
+                        </div>
+
+                        <div class="p-3 rounded-xl bg-slate-50 dark:bg-lab-surface border border-slate-200/80 dark:border-slate-800">
+                            <div class="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400">
+                                <span>BLEU-4</span>
+                                <span class="text-[10px] text-emerald-400">4-gram</span>
+                            </div>
+                            <div id="score-bleu-4" class="text-xl font-extrabold text-slate-900 dark:text-emerald-400 mt-1">0.352</div>
+                            <div class="w-full h-1.5 bg-slate-200 dark:bg-slate-800 rounded-full mt-2 overflow-hidden">
+                                <div id="bar-bleu-4" class="h-full bg-emerald-500 rounded-full transition-all duration-500" style="width: 35.2%"></div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 5 Human Reference Captions List (Editable for live BLEU testing) -->
+                    <div id="reference-captions-list" class="space-y-2">
+                        <!-- Ref #1 to Ref #5 rendered by JS -->
+                    </div>
+                </div>
+            </section>
+        </div>
+    </main>
+
+    <!-- ===================================================================== -->
+    <!-- MODAL: MODEL ARCHITECTURE & FLICKR8K DATASET INSPECTOR                -->
+    <!-- ===================================================================== -->
+    <div id="architecture-modal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-slate-950/75 backdrop-blur-sm">
+        <div class="bg-white dark:bg-lab-card border border-slate-200 dark:border-slate-800 rounded-2xl max-w-4xl w-full overflow-hidden shadow-2xl">
+            <!-- Modal Header -->
+            <div class="px-6 py-4 bg-slate-50 dark:bg-lab-surface border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+                <div class="flex items-center gap-2.5">
+                    <div class="w-8 h-8 rounded-lg bg-indigo-600/15 text-indigo-600 dark:text-cyan-400 flex items-center justify-center border border-indigo-500/30">
+                        <i data-lucide="cpu" class="w-4 h-4"></i>
+                    </div>
+                    <div>
+                        <h3 class="font-bold text-base text-slate-900 dark:text-white">Flickr8k Encoder-Decoder Architecture & Dataset Inspector</h3>
+                        <p class="text-[11px] font-mono text-slate-500 dark:text-slate-400">Show, Attend and Tell • Spatial Soft-Attention Vision-Language Pipeline</p>
+                    </div>
+                </div>
+                <button onclick="closeArchitectureModal()" class="p-1.5 rounded-lg text-slate-500 hover:text-slate-900 dark:hover:text-white hover:bg-slate-200/70 dark:hover:bg-slate-800 transition-colors">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+
+            <!-- Modal Body -->
+            <div class="p-6 space-y-6 max-h-[82vh] overflow-y-auto">
+                
+                <!-- Interactive CNN Backbone Selector -->
+                <div class="flex flex-wrap items-center justify-between gap-3 p-3.5 rounded-xl bg-slate-50 dark:bg-lab-surface/70 border border-slate-200 dark:border-slate-800">
+                    <div>
+                        <div class="text-xs font-bold text-slate-800 dark:text-white">Select Visual Encoder Backbone</div>
+                        <div class="text-[11px] font-mono text-slate-500 dark:text-slate-400">Updates feature map dimensionality across the studio</div>
+                    </div>
+                    <div class="flex flex-wrap gap-2 font-mono text-xs">
+                        <button onclick="selectEncoderBackbone('ResNet-50', '2048-d')" id="enc-btn-ResNet-50" class="enc-select-btn px-3 py-1.5 rounded-lg bg-indigo-600 text-white font-semibold">ResNet-50</button>
+                        <button onclick="selectEncoderBackbone('InceptionV3', '2048-d')" id="enc-btn-InceptionV3" class="enc-select-btn px-3 py-1.5 rounded-lg bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700">InceptionV3</button>
+                        <button onclick="selectEncoderBackbone('VGG16', '512-d')" id="enc-btn-VGG16" class="enc-select-btn px-3 py-1.5 rounded-lg bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700">VGG16</button>
+                    </div>
+                </div>
+
+                <!-- Visual Pipeline Block Diagram -->
+                <div>
+                    <div class="text-xs font-mono uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-3">End-to-End Inference Architecture</div>
+                    <div class="grid grid-cols-1 md:grid-cols-5 gap-2.5 items-stretch font-mono text-xs">
+                        <div class="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 flex flex-col justify-between">
+                            <span class="text-[10px] text-cyan-500 font-bold">STAGE 01</span>
+                            <div class="font-bold text-slate-900 dark:text-white my-1">Input Tensor</div>
+                            <p class="text-[11px] text-slate-500">224 × 224 × 3 RGB ImageNet normalized</p>
+                        </div>
+
+                        <div class="p-3.5 rounded-xl bg-indigo-50/70 dark:bg-indigo-950/30 border border-indigo-200 dark:border-indigo-500/30 flex flex-col justify-between">
+                            <span class="text-[10px] text-indigo-500 font-bold">STAGE 02</span>
+                            <div id="diagram-encoder-name" class="font-bold text-slate-900 dark:text-cyan-300 my-1">ResNet-50 Encoder</div>
+                            <p id="diagram-encoder-dim" class="text-[11px] text-slate-500 dark:text-slate-400">Conv5_x → 7×7×2048 spatial grid</p>
+                        </div>
+
+                        <div class="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 flex flex-col justify-between">
+                            <span class="text-[10px] text-violet-500 font-bold">STAGE 03</span>
+                            <div class="font-bold text-slate-900 dark:text-white my-1">Embedding & Attn</div>
+                            <p class="text-[11px] text-slate-500">512-d Word Embed + Softmax α<sub>t,i</sub></p>
+                        </div>
+
+                        <div class="p-3.5 rounded-xl bg-cyan-50/70 dark:bg-cyan-950/25 border border-cyan-200 dark:border-cyan-500/30 flex flex-col justify-between">
+                            <span class="text-[10px] text-cyan-500 font-bold">STAGE 04</span>
+                            <div class="font-bold text-slate-900 dark:text-indigo-300 my-1">LSTM Decoder</div>
+                            <p class="text-[11px] text-slate-500 dark:text-slate-400">512 hidden units + Dropout(0.5)</p>
+                        </div>
+
+                        <div class="p-3.5 rounded-xl bg-emerald-50/70 dark:bg-emerald-950/25 border border-emerald-200 dark:border-emerald-500/30 flex flex-col justify-between">
+                            <span class="text-[10px] text-emerald-500 font-bold">STAGE 05</span>
+                            <div class="font-bold text-slate-900 dark:text-emerald-300 my-1">Softmax Output</div>
+                            <p class="text-[11px] text-slate-500 dark:text-slate-400">8,494 Vocab Logits + Beam Search</p>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Flickr8k Dataset Split & Training Hyperparameters Grid -->
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
+                    <!-- Flickr8k Dataset Statistics -->
+                    <div class="p-4 rounded-xl bg-slate-50 dark:bg-lab-surface/60 border border-slate-200 dark:border-slate-800 space-y-3">
+                        <h4 class="text-xs font-mono font-bold uppercase tracking-wider text-indigo-600 dark:text-cyan-400">
+                            Flickr8k Dataset Benchmark Split
+                        </h4>
+                        <div class="space-y-2 text-xs font-mono">
+                            <div class="flex justify-between py-1 border-b border-slate-200/70 dark:border-slate-800">
+                                <span class="text-slate-500 dark:text-slate-400">Total Annotated Images</span>
+                                <span class="font-bold text-slate-900 dark:text-white">8,091 images</span>
+                            </div>
+                            <div class="flex justify-between py-1 border-b border-slate-200/70 dark:border-slate-800">
+                                <span class="text-slate-500 dark:text-slate-400">Captions per Image</span>
+                                <span class="font-bold text-slate-900 dark:text-white">5 human captions (40,455 total)</span>
+                            </div>
+                            <div class="flex justify-between py-1 border-b border-slate-200/70 dark:border-slate-800">
+                                <span class="text-slate-500 dark:text-slate-400">Training Split</span>
+                                <span class="font-bold text-emerald-600 dark:text-emerald-400">6,000 images (30,000 captions)</span>
+                            </div>
+                            <div class="flex justify-between py-1 border-b border-slate-200/70 dark:border-slate-800">
+                                <span class="text-slate-500 dark:text-slate-400">Validation / Test Split</span>
+                                <span class="font-bold text-cyan-600 dark:text-cyan-300">1,000 Val / 1,000 Test</span>
+                            </div>
+                            <div class="flex justify-between py-1">
+                                <span class="text-slate-500 dark:text-slate-400">Filtered Vocabulary (min_freq=5)</span>
+                                <span class="font-bold text-slate-900 dark:text-white">8,494 tokens</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Training Hyperparameters -->
+                    <div class="p-4 rounded-xl bg-slate-50 dark:bg-lab-surface/60 border border-slate-200 dark:border-slate-800 space-y-3">
+                        <h4 class="text-xs font-mono font-bold uppercase tracking-wider text-indigo-600 dark:text-indigo-400">
+                            Training Hyperparameters & Loss
+                        </h4>
+                        <div class="space-y-2 text-xs font-mono">
+                            <div class="flex justify-between py-1 border-b border-slate-200/70 dark:border-slate-800">
+                                <span class="text-slate-500 dark:text-slate-400">Objective Function</span>
+                                <span class="font-bold text-slate-900 dark:text-white">Cross-Entropy + Doubly Stochastic Attn</span>
+                            </div>
+                            <div class="flex justify-between py-1 border-b border-slate-200/70 dark:border-slate-800">
+                                <span class="text-slate-500 dark:text-slate-400">Optimizer & LR</span>
+                                <span class="font-bold text-slate-900 dark:text-white">Adam (Decoder 4e-4, Encoder 1e-4)</span>
+                            </div>
+                            <div class="flex justify-between py-1 border-b border-slate-200/70 dark:border-slate-800">
+                                <span class="text-slate-500 dark:text-slate-400">Batch Size / Epochs</span>
+                                <span class="font-bold text-slate-900 dark:text-white">32 • Early Stopping (Epoch 18)</span>
+                            </div>
+                            <div class="flex justify-between py-1 border-b border-slate-200/70 dark:border-slate-800">
+                                <span class="text-slate-500 dark:text-slate-400">Teacher Forcing Ratio</span>
+                                <span class="font-bold text-slate-900 dark:text-white">0.85 → 0.50 scheduled decay</span>
+                            </div>
+                            <div class="flex justify-between py-1">
+                                <span class="text-slate-500 dark:text-slate-400">Test Set Corpus BLEU-4</span>
+                                <span class="font-bold text-emerald-600 dark:text-emerald-400">27.8 (Beam k=5)</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Modal Footer -->
+            <div class="px-6 py-3.5 bg-slate-50 dark:bg-lab-surface border-t border-slate-200 dark:border-slate-800 flex items-center justify-between">
+                <span class="text-xs font-mono text-slate-500">Checkpoint: flickr8k_resnet50_lstm_attn_best.pt</span>
+                <button onclick="closeArchitectureModal()" class="px-4 py-2 rounded-xl text-xs font-semibold bg-indigo-600 hover:bg-indigo-500 text-white transition-colors">
+                    Done
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- JAVASCRIPT ENGINE: FLICKR8K DATA, ATTENTION HEATMAPS & BLEU SCORER    -->
+    <!-- ===================================================================== -->
+    <script>
+        // =========================================================================
+        // 1. FLICKR8K VALIDATION DATASET SAMPLES (5 Classic Scenes + 5 Refs Each)
+        // =========================================================================
+        const FLICKR8K_SAMPLES = [
+            {
+                id: 'f8k-dog-beach',
+                label: 'Dog on Beach',
+                filename: '1000268201_693b08cb0e.jpg',
+                resolution: '1600×1200',
+                aspect: '4:3',
+                url: 'https://images.unsplash.com/photo-1530281700549-e82e7bf110d6?auto=format&fit=crop&w=1000&q=80',
+                thumb: 'https://images.unsplash.com/photo-1530281700549-e82e7bf110d6?auto=format&fit=crop&w=240&q=70',
+                references: [
+                    'a brown dog is running across the sandy beach near the ocean waves',
+                    'a happy dog runs along the shoreline beside shallow water',
+                    'a wet brown dog is playing on the sand near the sea',
+                    'a dog sprints across a sandy beach with water splashing nearby',
+                    'a medium brown dog is running outdoors along a coastal beach'
+                ],
+                hypotheses: {
+                    greedy: {
+                        caption: 'a brown dog is running on the beach near the water',
+                        logProb: -4.82,
+                        tokens: [
+                            { word: '<start>', prob: 1.00, cells: [24] },
+                            { word: 'a', prob: 0.96, cells: [23, 24, 25] },
+                            { word: 'brown', prob: 0.89, cells: [23, 24, 30, 31] },
+                            { word: 'dog', prob: 0.98, cells: [16, 17, 23, 24, 30, 31] },
+                            { word: 'is', prob: 0.91, cells: [24, 31] },
+                            { word: 'running', prob: 0.84, cells: [30, 31, 32, 37, 38] },
+                            { word: 'on', prob: 0.79, cells: [37, 38, 39] },
+                            { word: 'the', prob: 0.94, cells: [36, 37, 38] },
+                            { word: 'beach', prob: 0.92, cells: [35, 36, 37, 42, 43, 44] },
+                            { word: 'near', prob: 0.73, cells: [26, 27, 33, 34] },
+                            { word: 'the', prob: 0.95, cells: [19, 20, 27] },
+                            { word: 'water', prob: 0.88, cells: [12, 13, 19, 20, 26, 27] },
+                            { word: '<end>', prob: 0.97, cells: [24] }
+                        ]
+                    },
+                    beams: [
+                        {
+                            caption: 'a brown dog is running across the sandy beach near the ocean waves',
+                            logProb: -3.94,
+                            tokens: [
+                                { word: '<start>', prob: 1.00, cells: [24] },
+                                { word: 'a', prob: 0.96, cells: [23, 24] },
+                                { word: 'brown', prob: 0.91, cells: [16, 17, 23, 24] },
+                                { word: 'dog', prob: 0.99, cells: [16, 17, 23, 24, 30, 31] },
+                                { word: 'is', prob: 0.92, cells: [24, 31] },
+                                { word: 'running', prob: 0.88, cells: [30, 31, 32, 37, 38] },
+                                { word: 'across', prob: 0.77, cells: [31, 32, 38, 39] },
+                                { word: 'the', prob: 0.95, cells: [36, 37, 38] },
+                                { word: 'sandy', prob: 0.83, cells: [35, 36, 42, 43, 44] },
+                                { word: 'beach', prob: 0.94, cells: [36, 37, 42, 43, 44, 45] },
+                                { word: 'near', prob: 0.76, cells: [26, 27, 33] },
+                                { word: 'the', prob: 0.94, cells: [19, 20] },
+                                { word: 'ocean', prob: 0.85, cells: [11, 12, 13, 18, 19, 20] },
+                                { word: 'waves', prob: 0.81, cells: [12, 13, 19, 20, 26, 27] },
+                                { word: '<end>', prob: 0.98, cells: [24] }
+                            ]
+                        },
+                        {
+                            caption: 'a brown dog runs along the sandy beach beside the water',
+                            logProb: -4.21,
+                            tokens: [
+                                { word: '<start>', prob: 1.00, cells: [24] },
+                                { word: 'a', prob: 0.95, cells: [24] },
+                                { word: 'brown', prob: 0.90, cells: [16, 17, 23, 24] },
+                                { word: 'dog', prob: 0.98, cells: [16, 17, 23, 24, 30, 31] },
+                                { word: 'runs', prob: 0.82, cells: [30, 31, 37, 38] },
+                                { word: 'along', prob: 0.75, cells: [31, 32, 38] },
+                                { word: 'the', prob: 0.94, cells: [36, 37] },
+                                { word: 'sandy', prob: 0.81, cells: [42, 43, 44] },
+                                { word: 'beach', prob: 0.93, cells: [36, 37, 42, 43, 44] },
+                                { word: 'beside', prob: 0.69, cells: [26, 27] },
+                                { word: 'the', prob: 0.95, cells: [19, 20] },
+                                { word: 'water', prob: 0.89, cells: [12, 13, 19, 20, 26, 27] },
+                                { word: '<end>', prob: 0.97, cells: [24] }
+                            ]
+                        },
+                        {
+                            caption: 'a dog is playing on the sand near shallow ocean water',
+                            logProb: -4.58,
+                            tokens: [
+                                { word: '<start>', prob: 1.00, cells: [24] },
+                                { word: 'a', prob: 0.96, cells: [24] },
+                                { word: 'dog', prob: 0.98, cells: [16, 17, 23, 24, 30, 31] },
+                                { word: 'is', prob: 0.90, cells: [24] },
+                                { word: 'playing', prob: 0.78, cells: [23, 24, 30, 31] },
+                                { word: 'on', prob: 0.84, cells: [37, 38] },
+                                { word: 'the', prob: 0.95, cells: [36, 37] },
+                                { word: 'sand', prob: 0.87, cells: [35, 36, 42, 43, 44] },
+                                { word: 'near', prob: 0.74, cells: [26, 27] },
+                                { word: 'shallow', prob: 0.64, cells: [19, 20, 26] },
+                                { word: 'ocean', prob: 0.82, cells: [12, 13, 19, 20] },
+                                { word: 'water', prob: 0.89, cells: [12, 13, 19, 20, 27] },
+                                { word: '<end>', prob: 0.96, cells: [24] }
+                            ]
+                        }
+                    ]
+                }
+            },
+            {
+                id: 'f8k-skateboard',
+                label: 'Skateboard Jump',
+                filename: '2094323311_27d58b1513.jpg',
+                resolution: '1500×1000',
+                aspect: '3:2',
+                url: 'https://images.unsplash.com/photo-1564982752979-3f7bc974d29a?auto=format&fit=crop&w=1000&q=80',
+                thumb: 'https://images.unsplash.com/photo-1564982752979-3f7bc974d29a?auto=format&fit=crop&w=240&q=70',
+                references: [
+                    'a young man on a skateboard is jumping in the air at a skate park',
+                    'a skateboarder performs a midair trick over a concrete ramp',
+                    'a man wearing casual clothes jumps high on his skateboard outdoors',
+                    'a person is doing an ollie trick on a skateboard in midair',
+                    'a skateboarder leaps into the air against an urban backdrop'
+                ],
+                hypotheses: {
+                    greedy: {
+                        caption: 'a man on a skateboard is jumping in the air',
+                        logProb: -4.12,
+                        tokens: [
+                            { word: '<start>', prob: 1.00, cells: [24] },
+                            { word: 'a', prob: 0.97, cells: [17] },
+                            { word: 'man', prob: 0.93, cells: [10, 17, 18, 24] },
+                            { word: 'on', prob: 0.86, cells: [24, 31] },
+                            { word: 'a', prob: 0.95, cells: [31] },
+                            { word: 'skateboard', prob: 0.96, cells: [30, 31, 32, 37, 38] },
+                            { word: 'is', prob: 0.91, cells: [24] },
+                            { word: 'jumping', prob: 0.89, cells: [24, 25, 31, 32] },
+                            { word: 'in', prob: 0.92, cells: [11, 12] },
+                            { word: 'the', prob: 0.96, cells: [4, 5, 11] },
+                            { word: 'air', prob: 0.94, cells: [3, 4, 5, 10, 11, 12] },
+                            { word: '<end>', prob: 0.98, cells: [24] }
+                        ]
+                    },
+                    beams: [
+                        {
+                            caption: 'a young man on a skateboard is jumping in the air at a skate park',
+                            logProb: -3.65,
+                            tokens: [
+                                { word: '<start>', prob: 1.00, cells: [24] },
+                                { word: 'a', prob: 0.97, cells: [17] },
+                                { word: 'young', prob: 0.82, cells: [10, 17] },
+                                { word: 'man', prob: 0.94, cells: [10, 17, 18, 24] },
+                                { word: 'on', prob: 0.87, cells: [24, 31] },
+                                { word: 'a', prob: 0.96, cells: [31] },
+                                { word: 'skateboard', prob: 0.97, cells: [30, 31, 32, 37, 38] },
+                                { word: 'is', prob: 0.91, cells: [24] },
+                                { word: 'jumping', prob: 0.90, cells: [24, 25, 31, 32] },
+                                { word: 'in', prob: 0.93, cells: [11, 12] },
+                                { word: 'the', prob: 0.97, cells: [4, 5] },
+                                { word: 'air', prob: 0.95, cells: [3, 4, 5, 11, 12] },
+                                { word: 'at', prob: 0.74, cells: [36, 43] },
+                                { word: 'a', prob: 0.92, cells: [43] },
+                                { word: 'skate', prob: 0.81, cells: [35, 36, 42, 43, 44] },
+                                { word: 'park', prob: 0.84, cells: [36, 37, 43, 44, 45] },
+                                { word: '<end>', prob: 0.98, cells: [24] }
+                            ]
+                        },
+                        {
+                            caption: 'a skateboarder performs a trick in midair over concrete',
+                            logProb: -4.09,
+                            tokens: [
+                                { word: '<start>', prob: 1.00, cells: [24] },
+                                { word: 'a', prob: 0.96, cells: [17] },
+                                { word: 'skateboarder', prob: 0.88, cells: [10, 17, 18, 24, 31] },
+                                { word: 'performs', prob: 0.74, cells: [24, 25] },
+                                { word: 'a', prob: 0.94, cells: [31] },
+                                { word: 'trick', prob: 0.85, cells: [30, 31, 32, 38] },
+                                { word: 'in', prob: 0.91, cells: [11] },
+                                { word: 'midair', prob: 0.79, cells: [4, 5, 11, 12, 18] },
+                                { word: 'over', prob: 0.76, cells: [37, 38] },
+                                { word: 'concrete', prob: 0.80, cells: [42, 43, 44, 45] },
+                                { word: '<end>', prob: 0.97, cells: [24] }
+                            ]
+                        }
+                    ]
+                }
+            },
+            {
+                id: 'f8k-child-red',
+                label: 'Child Playing',
+                filename: '3182558164_760b83733e.jpg',
+                resolution: '1400×1050',
+                aspect: '4:3',
+                url: 'https://images.unsplash.com/photo-1503454537195-1dcabb73ffb9?auto=format&fit=crop&w=1000&q=80',
+                thumb: 'https://images.unsplash.com/photo-1503454537195-1dcabb73ffb9?auto=format&fit=crop&w=240&q=70',
+                references: [
+                    'a young girl in a red shirt is smiling and playing outdoors',
+                    'a happy child wearing red clothing laughs outside in daylight',
+                    'a little girl with a bright smile poses outdoors in a red top',
+                    'a joyful young child in red is having fun outside',
+                    'a smiling girl in a red shirt stands in natural outdoor light'
+                ],
+                hypotheses: {
+                    greedy: {
+                        caption: 'a little girl in a red shirt is smiling outdoors',
+                        logProb: -4.05,
+                        tokens: [
+                            { word: '<start>', prob: 1.00, cells: [24] },
+                            { word: 'a', prob: 0.96, cells: [17] },
+                            { word: 'little', prob: 0.87, cells: [16, 17, 18] },
+                            { word: 'girl', prob: 0.95, cells: [10, 11, 17, 18, 24] },
+                            { word: 'in', prob: 0.91, cells: [24, 31] },
+                            { word: 'a', prob: 0.96, cells: [31] },
+                            { word: 'red', prob: 0.93, cells: [23, 24, 25, 30, 31, 32] },
+                            { word: 'shirt', prob: 0.94, cells: [23, 24, 25, 30, 31, 32] },
+                            { word: 'is', prob: 0.90, cells: [17] },
+                            { word: 'smiling', prob: 0.89, cells: [10, 11, 17, 18] },
+                            { word: 'outdoors', prob: 0.82, cells: [1, 2, 5, 6, 13] },
+                            { word: '<end>', prob: 0.98, cells: [24] }
+                        ]
+                    },
+                    beams: [
+                        {
+                            caption: 'a young girl in a red shirt is smiling and playing outdoors',
+                            logProb: -3.71,
+                            tokens: [
+                                { word: '<start>', prob: 1.00, cells: [24] },
+                                { word: 'a', prob: 0.96, cells: [17] },
+                                { word: 'young', prob: 0.86, cells: [16, 17] },
+                                { word: 'girl', prob: 0.96, cells: [10, 11, 17, 18, 24] },
+                                { word: 'in', prob: 0.91, cells: [24, 31] },
+                                { word: 'a', prob: 0.96, cells: [31] },
+                                { word: 'red', prob: 0.94, cells: [23, 24, 25, 30, 31, 32] },
+                                { word: 'shirt', prob: 0.95, cells: [23, 24, 25, 30, 31, 32] },
+                                { word: 'is', prob: 0.91, cells: [17] },
+                                { word: 'smiling', prob: 0.90, cells: [10, 11, 17, 18] },
+                                { word: 'and', prob: 0.84, cells: [24] },
+                                { word: 'playing', prob: 0.79, cells: [24, 31, 38] },
+                                { word: 'outdoors', prob: 0.83, cells: [1, 2, 5, 6, 13] },
+                                { word: '<end>', prob: 0.98, cells: [24] }
+                            ]
+                        },
+                        {
+                            caption: 'a happy child wearing a red top smiles outside',
+                            logProb: -4.19,
+                            tokens: [
+                                { word: '<start>', prob: 1.00, cells: [24] },
+                                { word: 'a', prob: 0.96, cells: [17] },
+                                { word: 'happy', prob: 0.83, cells: [10, 11, 17, 18] },
+                                { word: 'child', prob: 0.89, cells: [10, 11, 17, 18, 24] },
+                                { word: 'wearing', prob: 0.81, cells: [24, 31] },
+                                { word: 'a', prob: 0.95, cells: [31] },
+                                { word: 'red', prob: 0.93, cells: [23, 24, 25, 30, 31, 32] },
+                                { word: 'top', prob: 0.78, cells: [24, 31] },
+                                { word: 'smiles', prob: 0.86, cells: [10, 11, 17, 18] },
+                                { word: 'outside', prob: 0.80, cells: [1, 2, 5, 6] },
+                                { word: '<end>', prob: 0.97, cells: [24] }
+                            ]
+                        }
+                    ]
+                }
+            },
+            {
+                id: 'f8k-hiker',
+                label: 'Mountain Hiker',
+                filename: '241347214_5a19e79974.jpg',
+                resolution: '1600×1067',
+                aspect: '3:2',
+                url: 'https://images.unsplash.com/photo-1551632811-561732d1e306?auto=format&fit=crop&w=1000&q=80',
+                thumb: 'https://images.unsplash.com/photo-1551632811-561732d1e306?auto=format&fit=crop&w=240&q=70',
+                references: [
+                    'a hiker with a backpack walks along a rocky mountain trail',
+                    'a person is hiking on a mountain ridge overlooking scenic peaks',
+                    'a backpacker climbs a steep rocky path in the mountains',
+                    'an outdoor hiker traverses a mountain trail under a bright sky',
+                    'a hiker wearing a backpack stands on a rocky mountain slope'
+                ],
+                hypotheses: {
+                    greedy: {
+                        caption: 'a hiker with a backpack is walking on a mountain trail',
+                        logProb: -4.18,
+                        tokens: [
+                            { word: '<start>', prob: 1.00, cells: [24] },
+                            { word: 'a', prob: 0.96, cells: [24] },
+                            { word: 'hiker', prob: 0.91, cells: [17, 24, 25, 31] },
+                            { word: 'with', prob: 0.85, cells: [23, 24] },
+                            { word: 'a', prob: 0.95, cells: [23] },
+                            { word: 'backpack', prob: 0.89, cells: [16, 23, 24, 30] },
+                            { word: 'is', prob: 0.90, cells: [24] },
+                            { word: 'walking', prob: 0.83, cells: [31, 32, 38] },
+                            { word: 'on', prob: 0.87, cells: [38, 39] },
+                            { word: 'a', prob: 0.95, cells: [38] },
+                            { word: 'mountain', prob: 0.94, cells: [7, 8, 12, 13, 14, 19, 20] },
+                            { word: 'trail', prob: 0.86, cells: [37, 38, 39, 44, 45] },
+                            { word: '<end>', prob: 0.98, cells: [24] }
+                        ]
+                    },
+                    beams: [
+                        {
+                            caption: 'a hiker with a backpack walks along a rocky mountain trail',
+                            logProb: -3.79,
+                            tokens: [
+                                { word: '<start>', prob: 1.00, cells: [24] },
+                                { word: 'a', prob: 0.96, cells: [24] },
+                                { word: 'hiker', prob: 0.92, cells: [17, 24, 25, 31] },
+                                { word: 'with', prob: 0.86, cells: [23, 24] },
+                                { word: 'a', prob: 0.95, cells: [23] },
+                                { word: 'backpack', prob: 0.90, cells: [16, 23, 24, 30] },
+                                { word: 'walks', prob: 0.84, cells: [31, 32, 38] },
+                                { word: 'along', prob: 0.79, cells: [31, 38, 39] },
+                                { word: 'a', prob: 0.95, cells: [38] },
+                                { word: 'rocky', prob: 0.81, cells: [36, 37, 43, 44, 45] },
+                                { word: 'mountain', prob: 0.95, cells: [7, 8, 12, 13, 14, 19, 20] },
+                                { word: 'trail', prob: 0.88, cells: [37, 38, 39, 44, 45] },
+                                { word: '<end>', prob: 0.98, cells: [24] }
+                            ]
+                        },
+                        {
+                            caption: 'a person hikes on a mountain ridge overlooking scenic peaks',
+                            logProb: -4.15,
+                            tokens: [
+                                { word: '<start>', prob: 1.00, cells: [24] },
+                                { word: 'a', prob: 0.96, cells: [24] },
+                                { word: 'person', prob: 0.89, cells: [17, 24, 25, 31] },
+                                { word: 'hikes', prob: 0.82, cells: [24, 31, 38] },
+                                { word: 'on', prob: 0.87, cells: [38] },
+                                { word: 'a', prob: 0.95, cells: [38] },
+                                { word: 'mountain', prob: 0.94, cells: [7, 8, 12, 13, 19, 20] },
+                                { word: 'ridge', prob: 0.77, cells: [26, 27, 33, 34] },
+                                { word: 'overlooking', prob: 0.71, cells: [12, 13, 19] },
+                                { word: 'scenic', prob: 0.68, cells: [5, 6, 12, 13] },
+                                { word: 'peaks', prob: 0.85, cells: [6, 7, 13, 14] },
+                                { word: '<end>', prob: 0.97, cells: [24] }
+                            ]
+                        }
+                    ]
+                }
+            },
+            {
+                id: 'f8k-cyclist',
+                label: 'Street Cyclist',
+                filename: '342872408_04a2832a1b.jpg',
+                resolution: '1500×1000',
+                aspect: '3:2',
+                url: 'https://images.unsplash.com/photo-1517649763962-0c623066013b?auto=format&fit=crop&w=1000&q=80',
+                thumb: 'https://images.unsplash.com/photo-1517649763962-0c623066013b?auto=format&fit=crop&w=240&q=70',
+                references: [
+                    'a cyclist wearing a helmet rides a road bicycle down a paved street',
+                    'a man on a racing bike pedals along an outdoor road',
+                    'a bicycle rider in athletic gear rides down an asphalt street',
+                    'a cyclist is riding a bike along a paved roadway',
+                    'a person wearing a cycling helmet rides a bicycle on the street'
+                ],
+                hypotheses: {
+                    greedy: {
+                        caption: 'a cyclist wearing a helmet is riding a bicycle on the street',
+                        logProb: -4.08,
+                        tokens: [
+                            { word: '<start>', prob: 1.00, cells: [24] },
+                            { word: 'a', prob: 0.96, cells: [24] },
+                            { word: 'cyclist', prob: 0.92, cells: [16, 17, 23, 24, 25] },
+                            { word: 'wearing', prob: 0.84, cells: [10, 17] },
+                            { word: 'a', prob: 0.95, cells: [10] },
+                            { word: 'helmet', prob: 0.90, cells: [9, 10, 11, 16, 17] },
+                            { word: 'is', prob: 0.91, cells: [24] },
+                            { word: 'riding', prob: 0.88, cells: [24, 31, 32] },
+                            { word: 'a', prob: 0.96, cells: [31] },
+                            { word: 'bicycle', prob: 0.95, cells: [29, 30, 31, 32, 36, 37, 38, 39] },
+                            { word: 'on', prob: 0.87, cells: [38, 44] },
+                            { word: 'the', prob: 0.95, cells: [44] },
+                            { word: 'street', prob: 0.89, cells: [42, 43, 44, 45, 46] },
+                            { word: '<end>', prob: 0.98, cells: [24] }
+                        ]
+                    },
+                    beams: [
+                        {
+                            caption: 'a cyclist wearing a helmet rides a road bicycle down a paved street',
+                            logProb: -3.68,
+                            tokens: [
+                                { word: '<start>', prob: 1.00, cells: [24] },
+                                { word: 'a', prob: 0.96, cells: [24] },
+                                { word: 'cyclist', prob: 0.93, cells: [16, 17, 23, 24, 25] },
+                                { word: 'wearing', prob: 0.85, cells: [10, 17] },
+                                { word: 'a', prob: 0.95, cells: [10] },
+                                { word: 'helmet', prob: 0.91, cells: [9, 10, 11, 16, 17] },
+                                { word: 'rides', prob: 0.87, cells: [24, 31, 32] },
+                                { word: 'a', prob: 0.96, cells: [31] },
+                                { word: 'road', prob: 0.78, cells: [37, 38, 44] },
+                                { word: 'bicycle', prob: 0.96, cells: [29, 30, 31, 32, 36, 37, 38, 39] },
+                                { word: 'down', prob: 0.76, cells: [38, 44] },
+                                { word: 'a', prob: 0.94, cells: [44] },
+                                { word: 'paved', prob: 0.79, cells: [42, 43, 44, 45] },
+                                { word: 'street', prob: 0.91, cells: [42, 43, 44, 45, 46] },
+                                { word: '<end>', prob: 0.98, cells: [24] }
+                            ]
+                        },
+                        {
+                            caption: 'a man on a racing bike pedals along an outdoor road',
+                            logProb: -4.14,
+                            tokens: [
+                                { word: '<start>', prob: 1.00, cells: [24] },
+                                { word: 'a', prob: 0.96, cells: [24] },
+                                { word: 'man', prob: 0.90, cells: [17, 24] },
+                                { word: 'on', prob: 0.85, cells: [24, 31] },
+                                { word: 'a', prob: 0.95, cells: [31] },
+                                { word: 'racing', prob: 0.77, cells: [30, 31, 32] },
+                                { word: 'bike', prob: 0.93, cells: [29, 30, 31, 32, 37, 38] },
+                                { word: 'pedals', prob: 0.74, cells: [31, 32, 38] },
+                                { word: 'along', prob: 0.80, cells: [38, 44] },
+                                { word: 'an', prob: 0.91, cells: [44] },
+                                { word: 'outdoor', prob: 0.73, cells: [5, 6, 12] },
+                                { word: 'road', prob: 0.89, cells: [42, 43, 44, 45] },
+                                { word: '<end>', prob: 0.97, cells: [24] }
+                            ]
+                        }
+                    ]
+                }
+            }
+        ];
+
+        const SEARCH_STRATEGIES = [
+            { id: 'greedy', label: 'Greedy (k=1)', beamWidth: 1 },
+            { id: 'beam3', label: 'Beam Search (k=3)', beamWidth: 3 },
+            { id: 'beam5', label: 'Beam Search (k=5)', beamWidth: 5 },
+            { id: 'beam7', label: 'Beam Search (k=7)', beamWidth: 7 }
+        ];
+
+        // =========================================================================
+        // 2. STUDIO REACTIVE STATE
+        // =========================================================================
+        let studioState = {
+            currentSample: FLICKR8K_SAMPLES[0],
+            isCustomImage: false,
+            tensorViewMode: 'raw', // 'raw' | 'tensor'
+            showAttentionGrid: true,
+            searchStrategy: 'beam5',
+            maxSeqLength: 20,
+            lengthPenalty: 0.70,
+            encoderBackbone: 'ResNet-50',
+            encoderDim: '2048-d',
+            activeHypotheses: [],
+            selectedHypothesisIdx: 0,
+            references: [...FLICKR8K_SAMPLES[0].references],
+            lastLatencyMs: 41.8,
+            isInferring: false
+        };
+
+        // =========================================================================
+        // 3. INITIALIZATION
+        // =========================================================================
+        document.addEventListener('DOMContentLoaded', () => {
+            buildAttentionGridCells();
+            renderFlickr8kSamplesStrip();
+            renderSearchStrategyPills();
+            loadFlickr8kSample(FLICKR8K_SAMPLES[0].id, false);
+            lucide.createIcons();
+        });
+
+        function toggleTheme() {
+            const html = document.documentElement;
+            html.classList.toggle('dark');
+            html.classList.toggle('light');
+            const isDark = html.classList.contains('dark');
+            showToast(isDark ? 'Switched to Dark Lab Theme' : 'Switched to Light Lab Theme', 'sun-moon');
+        }
+
+        // =========================================================================
+        // 4. ATTENTION 7x7 GRID & TENSOR VIEW CONTROLS
+        // =========================================================================
+        function buildAttentionGridCells() {
+            const overlay = document.getElementById('attention-grid-overlay');
+            let html = '';
+            for (let i = 0; i < 49; i++) {
+                html += `<div id="attn-cell-${i}" class="border border-white/10 transition-all duration-150"></div>`;
+            }
+            overlay.innerHTML = html;
+        }
+
+        function highlightAttentionCells(primaryCells = [], tokenWord = null, prob = null) {
+            // Reset all 49 cells
+            for (let i = 0; i < 49; i++) {
+                const cell = document.getElementById(`attn-cell-${i}`);
+                if (cell) {
+                    cell.style.backgroundColor = 'transparent';
+                    cell.style.boxShadow = 'none';
+                }
+            }
+
+            const hudText = document.getElementById('attention-hud-text');
+            if (!primaryCells || primaryCells.length === 0 || !tokenWord) {
+                hudText.innerHTML = `Hover generated tokens to inspect α<sub>t,i</sub> weights`;
+                return;
+            }
+
+            // Compute soft neighbor halo around primary attended cells
+            const secondarySet = new Set();
+            primaryCells.forEach(idx => {
+                const r = Math.floor(idx / 7);
+                const c = idx % 7;
+                for (let dr = -1; dr <= 1; dr++) {
+                    for (let dc = -1; dc <= 1; dc++) {
+                        const nr = r + dr;
+                        const nc = c + dc;
+                        if (nr >= 0 && nr < 7 && nc >= 0 && nc < 7) {
+                            const nIdx = nr * 7 + nc;
+                            if (!primaryCells.includes(nIdx)) secondarySet.add(nIdx);
+                        }
+                    }
+                }
+            });
+
+            secondarySet.forEach(idx => {
+                const cell = document.getElementById(`attn-cell-${idx}`);
+                if (cell) {
+                    cell.style.backgroundColor = 'rgba(99, 102, 241, 0.28)';
+                }
+            });
+
+            primaryCells.forEach(idx => {
+                const cell = document.getElementById(`attn-cell-${idx}`);
+                if (cell) {
+                    cell.style.backgroundColor = 'rgba(6, 182, 212, 0.52)';
+                    cell.style.boxShadow = 'inset 0 0 12px rgba(255, 255, 255, 0.45)';
+                }
+            });
+
+            const maxWeight = (0.42 + (prob || 0.85) * 0.48).toFixed(2);
+            hudText.innerHTML = `Token <strong class="text-white">"${tokenWord}"</strong> • Peak α<sub>t,i</sub> = ${maxWeight}`;
+        }
+
+        function toggleAttentionOverlay() {
+            studioState.showAttentionGrid = document.getElementById('toggle-attention-grid').checked;
+            const overlay = document.getElementById('attention-grid-overlay');
+            const hud = document.getElementById('attention-hud');
+            if (studioState.showAttentionGrid) {
+                overlay.classList.remove('opacity-0');
+                hud.classList.remove('hidden');
+            } else {
+                overlay.classList.add('opacity-0');
+                hud.classList.add('hidden');
+            }
+        }
+
+        function setTensorViewMode(mode) {
+            studioState.tensorViewMode = mode;
+            const img = document.getElementById('active-image');
+            const btnRaw = document.getElementById('btn-view-raw');
+            const btnTensor = document.getElementById('btn-view-tensor');
+            const tensorHud = document.getElementById('tensor-hud');
+
+            if (mode === 'tensor') {
+                img.classList.add('tensor-normalized-view');
+                tensorHud.classList.remove('hidden');
+                btnTensor.className = 'px-2.5 py-1 rounded-md font-semibold bg-white dark:bg-indigo-600 text-slate-900 dark:text-white shadow-2xs transition-all';
+                btnRaw.className = 'px-2.5 py-1 rounded-md font-semibold text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition-all';
+            } else {
+                img.classList.remove('tensor-normalized-view');
+                tensorHud.classList.add('hidden');
+                btnRaw.className = 'px-2.5 py-1 rounded-md font-semibold bg-white dark:bg-indigo-600 text-slate-900 dark:text-white shadow-2xs transition-all';
+                btnTensor.className = 'px-2.5 py-1 rounded-md font-semibold text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition-all';
+            }
+        }
+
+        // =========================================================================
+        // 5. FLICKR8K SAMPLES & CUSTOM UPLOAD HANDLING
+        // =========================================================================
+        function renderFlickr8kSamplesStrip() {
+            const strip = document.getElementById('flickr8k-samples-strip');
+            strip.innerHTML = FLICKR8K_SAMPLES.map(s => {
+                const isSelected = !studioState.isCustomImage && studioState.currentSample.id === s.id;
+                return `
+                    <button type="button"
+                        onclick="loadFlickr8kSample('${s.id}', true)"
+                        title="${s.label} (${s.filename})"
+                        class="group relative aspect-square rounded-xl overflow-hidden border-2 transition-all ${
+                            isSelected 
+                            ? 'border-cyan-500 ring-2 ring-cyan-500/30 scale-[0.98]' 
+                            : 'border-transparent hover:border-slate-400 dark:hover:border-slate-700 opacity-80 hover:opacity-100'
+                        }">
+                        <img src="${s.thumb}" alt="${s.label}" class="w-full h-full object-cover group-hover:scale-110 transition-transform duration-300">
+                        <div class="absolute inset-x-0 bottom-0 bg-gradient-to-t from-slate-950/90 via-slate-950/40 to-transparent p-1">
+                            <div class="text-[9px] font-mono font-semibold text-white truncate text-center">${s.label}</div>
+                        </div>
+                    </button>
+                `;
+            }).join('');
+        }
+
+        function loadFlickr8kSample(sampleId, triggerPipeline = true) {
+            const sample = FLICKR8K_SAMPLES.find(s => s.id === sampleId);
+            if (!sample) return;
+
+            studioState.currentSample = sample;
+            studioState.isCustomImage = false;
+            studioState.references = [...sample.references];
+
+            document.getElementById('active-image').src = sample.url;
+            document.getElementById('meta-img-id').textContent = sample.filename;
+            document.getElementById('meta-resolution').textContent = sample.resolution;
+            document.getElementById('meta-aspect').textContent = sample.aspect;
+            document.getElementById('eval-mode-tag').textContent = 'Flickr8k Val Split';
+
+            renderFlickr8kSamplesStrip();
+            renderReferenceCaptions();
+
+            if (triggerPipeline) {
+                runInferencePipeline();
+            } else {
+                applyDecodedHypotheses(false);
+            }
+        }
+
+        function handleDragOver(e) {
+            e.preventDefault();
+            document.getElementById('image-stage').classList.add('ring-2', 'ring-cyan-500');
+        }
+
+        function handleDragLeave(e) {
+            e.preventDefault();
+            document.getElementById('image-stage').classList.remove('ring-2', 'ring-cyan-500');
+        }
+
+        function handleDrop(e) {
+            e.preventDefault();
+            handleDragLeave(e);
+            if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
+                processCustomImageFile(e.dataTransfer.files[0]);
+            }
+        }
+
+        function handleImageUpload(e) {
+            if (e.target.files && e.target.files.length > 0) {
+                processCustomImageFile(e.target.files[0]);
+            }
+        }
+
+        function processCustomImageFile(file) {
+            if (!file.type.startsWith('image/')) {
+                showToast('Please select a valid PNG, JPG, or WEBP image.', 'alert-circle');
+                return;
+            }
+
+            const reader = new FileReader();
+            reader.onload = function(evt) {
+                const img = new Image();
+                img.onload = function() {
+                    const gcd = (a, b) => (b === 0 ? a : gcd(b, a % b));
+                    const divisor = gcd(img.width, img.height);
+                    const aspectStr = `${Math.round(img.width / divisor)}:${Math.round(img.height / divisor)}`;
+
+                    const customObj = buildCustomImageHypotheses(file.name, evt.target.result, `${img.width}×${img.height}`, aspectStr);
+                    studioState.currentSample = customObj;
+                    studioState.isCustomImage = true;
+                    studioState.references = [...customObj.references];
+
+                    document.getElementById('active-image').src = evt.target.result;
+                    document.getElementById('meta-img-id').textContent = file.name;
+                    document.getElementById('meta-resolution').textContent = `${img.width}×${img.height}`;
+                    document.getElementById('meta-aspect').textContent = aspectStr;
+                    document.getElementById('eval-mode-tag').textContent = 'Custom Upload (Editable Refs)';
+
+                    renderFlickr8kSamplesStrip();
+                    renderReferenceCaptions();
+                    showToast(`Loaded ${file.name} into 224×224 encoder`, 'check-circle');
+                    runInferencePipeline();
+                };
+                img.src = evt.target.result;
+            };
+            reader.readAsDataURL(file);
+        }
+
+        function buildCustomImageHypotheses(filename, url, resolution, aspect) {
+            const lower = filename.toLowerCase();
+            let baseCaption = 'a person standing outdoors in front of a scenic background';
+            let altCaption = 'a person posing outdoors during the daytime';
+            let refs = [
+                'a person standing outdoors in front of a scenic background',
+                'a person is captured outdoors in natural daylight',
+                'an individual standing outside with a clear background',
+                'a person poses outdoors during a bright day',
+                'a candid outdoor photograph of a person standing'
+            ];
+
+            if (lower.match(/dog|cat|pet|pup/)) {
+                baseCaption = 'a furry pet dog sitting outdoors on the grass';
+                altCaption = 'a brown dog looking at the camera outdoors';
+                refs = [
+                    'a furry pet dog sitting outdoors on the grass',
+                    'a friendly dog poses outdoors in natural daylight',
+                    'a cute dog sitting outside on green grass',
+                    'a pet dog looking toward the camera outdoors',
+                    'a happy dog resting outdoors in a park'
+                ];
+            } else if (lower.match(/car|bike|street|city|road/)) {
+                baseCaption = 'a vehicle moving down a paved city street';
+                altCaption = 'traffic moving along an urban street during the day';
+                refs = [
+                    'a vehicle moving down a paved city street',
+                    'cars and riders travel along an urban roadway',
+                    'a street scene showing vehicles on an asphalt road',
+                    'a vehicle driving down a busy city avenue',
+                    'an outdoor urban street scene in daylight'
+                ];
+            }
+
+            const buildTokens = (str) => {
+                const words = ['<start>', ...str.split(' '), '<end>'];
+                const gridAnchors = [24, 17, 23, 24, 25, 31, 32, 37, 38, 18, 30, 16, 24];
+                return words.map((w, i) => ({
+                    word: w,
+                    prob: w === '<start>' || w === '<end>' ? 0.98 : +(0.74 + ((i * 7) % 22) / 100).toFixed(2),
+                    cells: [gridAnchors[i % gridAnchors.length], gridAnchors[(i + 2) % gridAnchors.length]]
+                }));
+            };
+
+            return {
+                id: 'custom-' + Date.now(),
+                label: 'Custom Upload',
+                filename,
+                resolution,
+                aspect,
+                url,
+                thumb: url,
+                references: refs,
+                hypotheses: {
+                    greedy: {
+                        caption: altCaption,
+                        logProb: -4.45,
+                        tokens: buildTokens(altCaption)
+                    },
+                    beams: [
+                        { caption: baseCaption, logProb: -3.88, tokens: buildTokens(baseCaption) },
+                        { caption: altCaption, logProb: -4.19, tokens: buildTokens(altCaption) }
+                    ]
+                }
+            };
+        }
+
+        // =========================================================================
+        // 6. DECODER CONTROLS & STEP-BY-STEP INFERENCE EXECUTION
+        // =========================================================================
+        function renderSearchStrategyPills() {
+            const container = document.getElementById('search-strategy-pills');
+            container.innerHTML = SEARCH_STRATEGIES.map(st => {
+                const active = studioState.searchStrategy === st.id;
+                return `
+                    <button type="button"
+                        onclick="selectSearchStrategy('${st.id}')"
+                        class="px-3 py-2 rounded-xl text-xs font-mono font-semibold border transition-all ${
+                            active 
+                            ? 'bg-indigo-600 text-white border-indigo-600 shadow-md shadow-indigo-600/20' 
+                            : 'bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-200 dark:bg-lab-surface dark:hover:bg-slate-800 dark:text-slate-300 dark:border-slate-800'
+                        }">
+                        ${st.label}
+                    </button>
+                `;
+            }).join('');
+        }
+
+        function selectSearchStrategy(strategyId) {
+            studioState.searchStrategy = strategyId;
+            const titleEl = document.getElementById('penalty-slider-title');
+            titleEl.textContent = strategyId === 'greedy' ? 'Softmax Temperature (τ)' : 'Beam Length Penalty (α)';
+            renderSearchStrategyPills();
+            applyDecodedHypotheses(true);
+        }
+
+        function updateDecoderSliders() {
+            studioState.maxSeqLength = parseInt(document.getElementById('slider-max-len').value, 10);
+            studioState.lengthPenalty = parseFloat(document.getElementById('slider-penalty').value);
+            document.getElementById('max-len-display').textContent = `${studioState.maxSeqLength} tokens`;
+            document.getElementById('penalty-val-display').textContent = studioState.lengthPenalty.toFixed(2);
+            applyDecodedHypotheses(false);
+        }
+
+        function runInferencePipeline() {
+            if (studioState.isInferring) return;
+            studioState.isInferring = true;
+
+            const btn = document.getElementById('btn-generate-caption');
+            const label = document.getElementById('btn-generate-label');
+            btn.disabled = true;
+            label.textContent = 'Running Encoder-Decoder...';
+
+            // Reset step pills
+            [1, 2, 3].forEach(step => {
+                const box = document.getElementById(`pipe-step-${step}`);
+                const dot = document.getElementById(`pipe-dot-${step}`);
+                box.className = 'px-2.5 py-2 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-lab-surface/50 text-slate-500 dark:text-slate-400 flex items-center gap-1.5 transition-all';
+                dot.className = 'w-2 h-2 rounded-full bg-slate-400 shrink-0';
+            });
+
+            // Step 1: CNN Feature Extraction
+            activatePipelineStep(1, 'active');
+
+            setTimeout(() => {
+                activatePipelineStep(1, 'done');
+                activatePipelineStep(2, 'active');
+
+                setTimeout(() => {
+                    activatePipelineStep(2, 'done');
+                    activatePipelineStep(3, 'active');
+
+                    setTimeout(() => {
+                        activatePipelineStep(3, 'done');
+                        applyDecodedHypotheses(true);
+                        studioState.isInferring = false;
+                        btn.disabled = false;
+                        label.textContent = 'Generate Caption';
+                    }, 220);
+                }, 240);
+            }, 220);
+        }
+
+        function activatePipelineStep(stepNum, status) {
+            const box = document.getElementById(`pipe-step-${stepNum}`);
+            const dot = document.getElementById(`pipe-dot-${stepNum}`);
+            if (status === 'active') {
+                box.className = 'px-2.5 py-2 rounded-lg border border-cyan-500/60 bg-cyan-500/10 text-cyan-700 dark:text-cyan-300 flex items-center gap-1.5 transition-all';
+                dot.className = 'w-2 h-2 rounded-full bg-cyan-400 animate-ping shrink-0';
+            } else if (status === 'done') {
+                box.className = 'px-2.5 py-2 rounded-lg border border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 flex items-center gap-1.5 transition-all';
+                dot.className = 'w-2 h-2 rounded-full bg-emerald-400 shrink-0';
+            }
+        }
+
+        function applyDecodedHypotheses(randomizeLatency = true) {
+            const sample = studioState.currentSample;
+            const strategyObj = SEARCH_STRATEGIES.find(s => s.id === studioState.searchStrategy) || SEARCH_STRATEGIES[2];
+            const isGreedy = strategyObj.id === 'greedy';
+
+            // Construct candidate list respecting maxSeqLength & lengthPenalty
+            let rawCandidates = isGreedy ? [sample.hypotheses.greedy] : [...sample.hypotheses.beams];
+
+            // If k=5 or k=7, synthesize extra beam candidates by combining variations cleanly
+            if (!isGreedy && strategyObj.beamWidth >= 5 && rawCandidates.length < 4) {
+                const extra1 = JSON.parse(JSON.stringify(rawCandidates[0]));
+                extra1.caption = extra1.caption.replace(/^a /, 'one ').replace('is ', '');
+                extra1.logProb = +(extra1.logProb - 0.62).toFixed(2);
+                rawCandidates.push(extra1);
+            }
+            if (!isGreedy && strategyObj.beamWidth === 7 && rawCandidates.length < 5) {
+                const extra2 = JSON.parse(JSON.stringify(rawCandidates[rawCandidates.length - 1]));
+                extra2.caption = extra2.caption + ' outdoors';
+                extra2.logProb = +(extra2.logProb - 0.48).toFixed(2);
+                rawCandidates.push(extra2);
+            }
+
+            // Apply Max Sequence Length truncation (excluding <start>/<end>) and Length Penalty adjustment
+            studioState.activeHypotheses = rawCandidates.slice(0, strategyObj.beamWidth).map(h => {
+                const contentTokens = h.tokens.filter(t => t.word !== '<start>' && t.word !== '<end>');
+                const clipped = contentTokens.slice(0, studioState.maxSeqLength);
+                const fullTokens = [
+                    { word: '<start>', prob: 1.00, cells: [24] },
+                    ...clipped,
+                    { word: '<end>', prob: 0.98, cells: [24] }
+                ];
+                const captionStr = clipped.map(t => t.word).join(' ');
+                const adjustedScore = +(h.logProb / Math.pow(Math.max(1, clipped.length / 10), studioState.lengthPenalty)).toFixed(2);
+
+                return {
+                    caption: captionStr,
+                    logProb: adjustedScore,
+                    tokens: fullTokens
+                };
+            });
+
+            // Sort by highest length-normalized log-probability
+            studioState.activeHypotheses.sort((a, b) => b.logProb - a.logProb);
+            studioState.selectedHypothesisIdx = 0;
+
+            if (randomizeLatency) {
+                const baseMs = isGreedy ? 24.5 : 34.0 + strategyObj.beamWidth * 2.4;
+                studioState.lastLatencyMs = +(baseMs + Math.random() * 5.2).toFixed(1);
+            }
+
+            renderDecodedOutput();
+        }
+
+        function renderDecodedOutput() {
+            const activeHyp = studioState.activeHypotheses[studioState.selectedHypothesisIdx];
+            if (!activeHyp) return;
+
+            document.getElementById('inference-latency-badge').textContent = `${studioState.lastLatencyMs} ms`;
+            document.getElementById('top-hypothesis-score').textContent = `Norm Log-Prob: ${activeHyp.logProb}`;
+            document.getElementById('primary-caption-text').textContent = `"${activeHyp.caption}"`;
+
+            // Render interactive token pills
+            const tokenContainer = document.getElementById('token-pills-container');
+            tokenContainer.innerHTML = activeHyp.tokens.map((tok, i) => {
+                const isSpecial = tok.word === '<start>' || tok.word === '<end>';
+                const cellsJson = JSON.stringify(tok.cells);
+                return `
+                    <button type="button"
+                        onmouseenter='handleTokenHover(${cellsJson}, "${tok.word}", ${tok.prob})'
+                        onmouseleave='handleTokenHover([], null, null)'
+                        onclick='handleTokenHover(${cellsJson}, "${tok.word}", ${tok.prob})'
+                        class="group inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-mono border transition-all ${
+                            isSpecial
+                            ? 'bg-slate-200/70 dark:bg-slate-900 text-slate-500 dark:text-slate-400 border-slate-300/70 dark:border-slate-800'
+                            : 'bg-white dark:bg-lab-surface hover:bg-cyan-50 dark:hover:bg-cyan-950/60 text-slate-800 dark:text-slate-100 border-slate-200 dark:border-slate-700 hover:border-cyan-500 dark:hover:border-cyan-400 shadow-2xs'
+                        }">
+                        <span>${tok.word}</span>
+                        <span class="text-[10px] ${isSpecial ? 'text-slate-400' : 'text-indigo-600 dark:text-cyan-400'}">${Math.round(tok.prob * 100)}%</span>
+                    </button>
+                `;
+            }).join('');
+
+            // Render Beam Search Candidates List
+            const beamWrapper = document.getElementById('beam-candidates-wrapper');
+            const beamList = document.getElementById('beam-candidates-list');
+            const strategyObj = SEARCH_STRATEGIES.find(s => s.id === studioState.searchStrategy);
+
+            if (strategyObj && strategyObj.id === 'greedy') {
+                beamWrapper.classList.add('hidden');
+            } else {
+                beamWrapper.classList.remove('hidden');
+                document.getElementById('beam-list-header').textContent = `Top-${studioState.activeHypotheses.length} Beam Search Candidates (Click to inspect)`;
+                beamList.innerHTML = studioState.activeHypotheses.map((hyp, idx) => {
+                    const isSelected = idx === studioState.selectedHypothesisIdx;
+                    return `
+                        <button type="button"
+                            onclick="selectBeamCandidate(${idx})"
+                            class="w-full text-left px-3.5 py-2.5 rounded-xl border font-mono text-xs flex items-center justify-between gap-3 transition-all ${
+                                isSelected
+                                ? 'bg-indigo-50/80 dark:bg-indigo-950/40 border-indigo-400 dark:border-cyan-500/60 text-slate-900 dark:text-white'
+                                : 'bg-slate-50/70 dark:bg-lab-surface/50 border-slate-200/80 dark:border-slate-800 text-slate-600 dark:text-slate-300 hover:border-slate-400 dark:hover:border-slate-700'
+                            }">
+                            <div class="flex items-center gap-2.5 min-w-0">
+                                <span class="px-1.5 py-0.5 rounded text-[10px] font-bold ${isSelected ? 'bg-cyan-500 text-slate-950' : 'bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-400'}">
+                                    #${idx + 1}
+                                </span>
+                                <span class="truncate">${hyp.caption}</span>
+                            </div>
+                            <span class="shrink-0 text-[11px] ${isSelected ? 'text-indigo-600 dark:text-cyan-300 font-bold' : 'text-slate-400'}">
+                                ${hyp.logProb}
+                            </span>
+                        </button>
+                    `;
+                }).join('');
+            }
+
+            // Recompute real-time BLEU-1..4 scores against the 5 references!
+            recomputeBLEUScores();
+        }
+
+        function handleTokenHover(cells, word, prob) {
+            const statsEl = document.getElementById('hovered-token-stats');
+            if (!word) {
+                statsEl.textContent = 'p(w_t | y_<t, I)';
+                highlightAttentionCells([], null, null);
+                return;
+            }
+            statsEl.textContent = `Token "${word}" • Softmax Conf: ${(prob * 100).toFixed(1)}% • Cells: [${cells.join(', ')}]`;
+            highlightAttentionCells(cells, word, prob);
+        }
+
+        function selectBeamCandidate(idx) {
+            studioState.selectedHypothesisIdx = idx;
+            highlightAttentionCells([], null, null);
+            renderDecodedOutput();
+        }
+
+        // =========================================================================
+        // 7. FLICKR8K 5-REFERENCE GROUND TRUTH & REAL-TIME N-GRAM BLEU EVALUATOR
+        // =========================================================================
+        function renderReferenceCaptions() {
+            const container = document.getElementById('reference-captions-list');
+            container.innerHTML = studioState.references.map((ref, idx) => `
+                <div class="flex items-center gap-2.5">
+                    <span class="shrink-0 px-2 py-1 rounded-md text-[10px] font-mono font-bold bg-slate-100 dark:bg-lab-surface text-slate-600 dark:text-cyan-300 border border-slate-200 dark:border-slate-800">
+                        Ref #${idx + 1}
+                    </span>
+                    <input type="text"
+                        value="${ref.replace(/"/g, '&quot;')}"
+                        oninput="updateReferenceCaption(${idx}, this.value)"
+                        aria-label="Reference caption ${idx + 1}"
+                        class="flex-1 bg-slate-50 dark:bg-slate-950/70 text-xs font-mono text-slate-700 dark:text-slate-200 px-3 py-1.5 rounded-lg border border-slate-200/80 dark:border-slate-800 focus:outline-none focus:border-cyan-500 transition-colors">
+                </div>
+            `).join('');
+        }
+
+        function updateReferenceCaption(idx, newVal) {
+            studioState.references[idx] = newVal;
+            recomputeBLEUScores();
+        }
+
+        // Client-side Multi-Reference Modified N-Gram Precision + Brevity Penalty (BLEU-1..4)
+        function recomputeBLEUScores() {
+            const activeHyp = studioState.activeHypotheses[studioState.selectedHypothesisIdx];
+            if (!activeHyp) return;
+
+            const tokenize = (str) => str.toLowerCase().replace(/[^a-z0-9\s]/g, '').trim().split(/\s+/).filter(Boolean);
+            const candTokens = tokenize(activeHyp.caption);
+            const refTokenLists = studioState.references.map(tokenize).filter(arr => arr.length > 0);
+
+            if (candTokens.length === 0 || refTokenLists.length === 0) {
+                [1, 2, 3, 4].forEach(n => updateBLEUCard(n, 0));
+                return;
+            }
+
+            // Closest reference length for Brevity Penalty (BP)
+            const c = candTokens.length;
+            let closestRefLen = refTokenLists[0].length;
+            let minDiff = Math.abs(c - closestRefLen);
+            refTokenLists.forEach(r => {
+                const diff = Math.abs(c - r.length);
+                if (diff < minDiff) {
+                    minDiff = diff;
+                    closestRefLen = r.length;
+                }
+            });
+            const bp = c > closestRefLen ? 1.0 : Math.exp(1 - closestRefLen / c);
+
+            // Clipped n-gram precisions p_1 .. p_4
+            const precisions = [];
+            for (let n = 1; n <= 4; n++) {
+                const candNgrams = getNgramCounts(candTokens, n);
+                const totalCand = Object.values(candNgrams).reduce((a, b) => a + b, 0);
+                if (totalCand === 0) {
+                    precisions.push(0.01);
+                    continue;
+                }
+
+                const maxRefCounts = {};
+                refTokenLists.forEach(refToks => {
+                    const refNgrams = getNgramCounts(refToks, n);
+                    Object.entries(refNgrams).forEach(([ng, cnt]) => {
+                        maxRefCounts[ng] = Math.max(maxRefCounts[ng] || 0, cnt);
+                    });
+                });
+
+                let clippedMatches = 0;
+                Object.entries(candNgrams).forEach(([ng, cnt]) => {
+                    clippedMatches += Math.min(cnt, maxRefCounts[ng] || 0);
+                });
+
+                // Smooth zero counts slightly so BLEU-3/4 remain informative on short captions
+                const p_n = clippedMatches > 0 ? (clippedMatches / totalCand) : (0.15 / (totalCand + n));
+                precisions.push(p_n);
+            }
+
+            // Cumulative BLEU-N = BP * exp( (1/N) * sum_{k=1..N} ln(p_k) )
+            for (let N = 1; N <= 4; N++) {
+                let logSum = 0;
+                for (let k = 0; k < N; k++) {
+                    logSum += Math.log(Math.max(1e-6, precisions[k]));
+                }
+                const bleuN = Math.min(1.0, bp * Math.exp(logSum / N));
+                updateBLEUCard(N, bleuN);
+            }
+        }
+
+        function getNgramCounts(tokens, n) {
+            const counts = {};
+            for (let i = 0; i <= tokens.length - n; i++) {
+                const gram = tokens.slice(i, i + n).join(' ');
+                counts[gram] = (counts[gram] || 0) + 1;
+            }
+            return counts;
+        }
+
+        function updateBLEUCard(n, score) {
+            const formatted = score.toFixed(3);
+            const pct = Math.min(100, Math.max(2, score * 100)).toFixed(1);
+            document.getElementById(`score-bleu-${n}`).textContent = formatted;
+            document.getElementById(`bar-bleu-${n}`).style.width = `${pct}%`;
+        }
+
+        // =========================================================================
+        // 8. CLIPBOARD, JSON EXPORT & ARCHITECTURE INSPECTOR MODAL
+        // =========================================================================
+        function copyPredictedCaption(btn) {
+            const activeHyp = studioState.activeHypotheses[studioState.selectedHypothesisIdx];
+            if (!activeHyp) return;
+
+            const tempInput = document.createElement('textarea');
+            tempInput.value = activeHyp.caption;
+            document.body.appendChild(tempInput);
+            tempInput.select();
+            document.execCommand('copy');
+            document.body.removeChild(tempInput);
+
+            showToast('Predicted caption copied to clipboard!', 'check');
+        }
+
+        function exportInferenceJSON() {
+            const activeHyp = studioState.activeHypotheses[studioState.selectedHypothesisIdx];
+            if (!activeHyp) return;
+
+            const payload = {
+                model: `Flickr8k-CaptionNet (${studioState.encoderBackbone} + Spatial-Attention-LSTM)`,
+                dataset: 'Flickr8k (8,091 images, 5 refs/image)',
+                image: {
+                    filename: studioState.currentSample.filename,
+                    resolution: studioState.currentSample.resolution,
+                    tensor_input: '1x3x224x224 (float32)'
+                },
+                decoding_config: {
+                    strategy: studioState.searchStrategy,
+                    max_seq_length: studioState.maxSeqLength,
+                    length_penalty: studioState.lengthPenalty
+                },
+                prediction: {
+                    selected_caption: activeHyp.caption,
+                    normalized_log_prob: activeHyp.logProb,
+                    inference_latency_ms: studioState.lastLatencyMs,
+                    beam_candidates: studioState.activeHypotheses.map((h, i) => ({
+                        rank: i + 1,
+                        caption: h.caption,
+                        log_prob: h.logProb
+                    }))
+                },
+                evaluation: {
+                    bleu_1: parseFloat(document.getElementById('score-bleu-1').textContent),
+                    bleu_2: parseFloat(document.getElementById('score-bleu-2').textContent),
+                    bleu_3: parseFloat(document.getElementById('score-bleu-3').textContent),
+                    bleu_4: parseFloat(document.getElementById('score-bleu-4').textContent),
+                    ground_truth_references: studioState.references
+                }
+            };
+
+            const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `flickr8k_inference_${Date.now()}.json`;
+            a.click();
+            URL.revokeObjectURL(url);
+
+            showToast('Exported inference telemetry & BLEU JSON!', 'download');
+        }
+
+        function openArchitectureModal() {
+            const modal = document.getElementById('architecture-modal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+            lucide.createIcons();
+        }
+
+        function closeArchitectureModal() {
+            const modal = document.getElementById('architecture-modal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        }
+
+        function selectEncoderBackbone(name, dim) {
+            studioState.encoderBackbone = name;
+            studioState.encoderDim = dim;
+
+            document.getElementById('encoder-badge-pill').textContent = `${name} (${dim})`;
+            document.getElementById('diagram-encoder-name').textContent = `${name} Encoder`;
+            document.getElementById('diagram-encoder-dim').textContent = name === 'VGG16' ? 'Conv5_3 → 7×7×512 spatial grid' : 'Conv5_x → 7×7×2048 spatial grid';
+
+            document.querySelectorAll('.enc-select-btn').forEach(btn => {
+                btn.className = 'enc-select-btn px-3 py-1.5 rounded-lg bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700';
+            });
+            const activeBtn = document.getElementById(`enc-btn-${name}`);
+            if (activeBtn) {
+                activeBtn.className = 'enc-select-btn px-3 py-1.5 rounded-lg bg-indigo-600 text-white font-semibold';
+            }
+
+            showToast(`Switched visual encoder backbone to ${name}`, 'cpu');
+        }
+
+        function showToast(message, iconName = 'info') {
+            const container = document.getElementById('toast-container');
+            const toast = document.createElement('div');
+            toast.className = 'pointer-events-auto flex items-center gap-2.5 px-4 py-3 rounded-xl bg-slate-900 dark:bg-lab-surface text-white text-xs font-mono shadow-xl border border-cyan-500/40 transform translate-y-2 opacity-0 transition-all duration-300';
+            toast.innerHTML = `
+                <i data-lucide="${iconName}" class="w-4 h-4 text-cyan-400 shrink-0"></i>
+                <span>${message}</span>
+            `;
+            container.appendChild(toast);
+            lucide.createIcons();
+
+            requestAnimationFrame(() => {
+                toast.classList.remove('translate-y-2', 'opacity-0');
+            });
+
+            setTimeout(() => {
+                toast.classList.add('translate-y-2', 'opacity-0');
+                setTimeout(() => toast.remove(), 300);
+            }, 2600);
+        }
+    </script>
+</body>
+</html>
